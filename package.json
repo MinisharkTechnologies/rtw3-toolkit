@@ -8,5 +8,6 @@
     "start": "dotnet run --project Rtw3.Server/Rtw3.Server.csproj",
     "test": "dotnet run --project Rtw3.Server.Tests/Rtw3.Server.Tests.csproj",
     "report": "dotnet run --project Rtw3.Server/Rtw3.Server.csproj -- --report"
-  }
+  },
+  "license": "AGPL-3.0-only"
 }

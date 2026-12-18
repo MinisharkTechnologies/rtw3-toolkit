@@ -108,6 +108,10 @@ out/                         local logs and generated designs (gitignored)
 
 `out/`, `research/`, and game `.tdf`/`.ttp` files are ignored by Git. Review game-related documentation and redistribution rights before making this repository public.
 
+## License
+
+This project is licensed under **AGPL-3.0-only**. See [LICENSE](LICENSE) for the full terms.
+
 ## Verification status
 
 - **C# self-tests:** 12/12 checks pass.
