@@ -1,0 +1,62 @@
+# RTW3 Shipyard — local and public repository hygiene
+
+# Dependencies and build outputs
+node_modules/
+bin/
+obj/
+out/
+TestResults/
+coverage/
+*.user
+*.suo
+*.cache
+*.nupkg
+*.dll
+*.exe
+*.pdb
+
+# Logs, crash dumps, and temporary files
+*.log
+*.tmp
+*.temp
+*.bak
+*.swp
+*.swo
+*~
+Thumbs.db
+ehthumb.db
+Desktop.ini
+.DS_Store
+
+# Local game data and extracted resources
+# Review redistribution rights before publishing these locally.
+research/dfm/
+research/FINDINGS.md
+*.tdf
+*.ttp
+
+# Reflection payloads and temporary helper files
+*.payload.json
+rtw3-reflect-*/
+payload.json
+
+# Environment files and credentials
+.env
+.env.*
+!.env.example
+.secrets/
+*credentials*
+*secret*.json
+
+# IDE and editor state
+.vs/
+.vscode/
+.idea/
+*.csproj.user
+*.csproj.user.*
+
+# Node / npm diagnostics
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*

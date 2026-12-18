@@ -1,0 +1,12 @@
+{
+  "name": "rtw3-shipyard",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Precision companion designer for Rule the Waves III ship design files",
+  "scripts": {
+    "start": "node src/server.ts",
+    "test": "node src/selftest.ts",
+    "report": "node src/report.ts"
+  }
+}

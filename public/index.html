@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>RTW3 Shipyard — live reflection</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="sigil">境</div>
+      <div>
+        <h1>RTW3 <span>Shipyard</span></h1>
+        <p>Decimal design space → reflected into the live Ship design screen</p>
+      </div>
+    </div>
+    <label class="mode">
+      <span>Rounding</span>
+      <select id="mode" title="How decimal inputs snap to the game lattice">
+        <option value="nearest">Nearest</option>
+        <option value="up">Always up</option>
+        <option value="down">Always down</option>
+      </select>
+    </label>
+  </header>
+
+  <main>
+    <section class="panel live">
+      <h2><span>1</span> Live designer</h2>
+      <div id="liveStatus" class="live-status checking">
+        <span class="dot"></span><span id="liveStatusText">Looking for RTW3…</span>
+      </div>
+      <p class="lead">Open <strong>Rule the Waves III</strong> on the <strong>Ship design</strong> screen with the <strong>Guns</strong> tab visible. The Shipyard reads the live controls and writes compiled values straight back — no base <code>.tdf</code> to choose.</p>
+      <button id="readBtn" class="btn primary block" type="button">Read from designer</button>
+      <div id="designerMeta" class="meta"></div>
+      <p class="tiny-note">Reflection touches only the fields shown here: speed, nine armour slots, three gun calibres, secondary/tertiary counts, LAA/MAA and the class name. Everything else stays as you left it in-game.</p>
+    </section>
+
+    <section class="panel editor">
+      <h2><span>2</span> Parameters</h2>
+      <div class="cards">
+        <fieldset class="card">
+          <legend>Propulsion</legend>
+          <div id="speedField" class="fields"></div>
+        </fieldset>
+        <fieldset class="card">
+          <legend>Gun calibres <small>inches</small></legend>
+          <div id="gunCalibreFields" class="fields"></div>
+        </fieldset>
+        <fieldset class="card">
+          <legend>Battery counts</legend>
+          <div id="gunCountFields" class="fields"></div>
+        </fieldset>
+      </div>
+
+      <fieldset class="card wide">
+        <legend>Armour <small>inches · game step 0.5 in</small></legend>
+        <div id="armorGrid" class="armor-grid"></div>
+      </fieldset>
+
+      <fieldset class="card wide">
+        <legend>AA battery <small>12–40 mm · integer bore · barrel counts</small></legend>
+        <p class="lead">Light 12–26 mm → LAA · Medium 27–40 mm → MAA. Each calibre once; add as many mount types as you need. Over 40 mm belongs in Secondary/Tertiary and is not handled here.</p>
+        <div id="aaRows"></div>
+        <div class="aa-actions">
+          <button id="addAa" class="btn" type="button">+ Add calibre</button>
+          <span class="hint">e.g. 25 mm · 52 mounts × 3 barrels + 6 mounts × 1 barrel</span>
+        </div>
+        <label class="check" id="preserveAaWrap"><input id="preserveAa" type="checkbox" checked /> <span id="preserveAaLabel">Keep the designer's current AA when no calibres are declared</span></label>
+        <div id="aaSummary" class="aa-summary"></div>
+      </fieldset>
+    </section>
+
+    <section class="panel result">
+      <h2><span>3</span> Reflect</h2>
+      <label class="field">
+        <span>Class name <small>optional · written to the Name box</small></span>
+        <input id="className" type="text" maxlength="48" placeholder="e.g. Yamato (1945)" autocomplete="off" />
+      </label>
+      <div class="button-row">
+        <button id="reflectBtn" class="btn primary" type="button" disabled>Compile &amp; reflect</button>
+        <button id="jsonBtn" class="btn" type="button" disabled>Download JSON</button>
+      </div>
+      <div id="messages" class="messages" aria-live="polite"></div>
+      <div id="resolved"></div>
+      <details id="previewBox">
+        <summary>JSON export (indented)</summary>
+        <pre id="jsonPreview"></pre>
+      </details>
+      <p class="footnote">If RTW3 isn't open, the compiled JSON is still yours to plug in by hand. Reflection writes values, then reads the designer back and checks every field.</p>
+    </section>
+  </main>
+  <script src="/app.js"></script>
+</body>
+</html>
