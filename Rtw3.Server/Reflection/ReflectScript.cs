@@ -1,3 +1,8 @@
+namespace Rtw3.Server.Reflection;
+
+public static class ReflectScript
+{
+    public const string Text = """
 param(
   [Parameter(Mandatory=$true)][ValidateSet("read","apply")][string]$Mode,
   [string]$PayloadFile = ""
@@ -273,4 +278,6 @@ namespace RtwReflect {
   Emit-Result @{ ok = $true; readback = $rb; aaAvailable = ($null -ne $aaCtrlLAA -and $null -ne $aaCtrlMAA) }
 } catch {
   Emit-Result @{ ok = $false; error = ($_.Exception.Message) }
+}
+""";
 }

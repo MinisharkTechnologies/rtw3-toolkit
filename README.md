@@ -1,60 +1,63 @@
 # RTW3 Shipyard — live reflection into Rule the Waves III
 
-A zero-dependency local web app that accepts **decimal ship specifications** — speed,
-armour, gun calibres and a multi-calibre AA battery — quantises them to what Rule the
-Waves III can actually store, and **writes the compiled values straight into the open
-Ship design screen**. No stock `.tdf` needs to be chosen, no template file is baked.
+A local web app that accepts **decimal ship specifications** — speed, armour, gun calibres and a multi-calibre AA battery — quantises them to what Rule the Waves III can store, and **writes compiled values into the open Ship design screen**. The backend is ASP.NET Core; the frontend is HTML/CSS/JS with a PWA shell.
 
-If RTW3 is not open, the same compiled values are still available as indented JSON
-(both designer units and the raw `.tdf` field values) to plug in by hand.
+If RTW3 is not open, compiled values are still available as indented JSON (designer units and raw `.tdf` field values) for manual entry.
 
 ## Run it
 
-Requires Node 22 (tested on v22.23.1) and Windows PowerShell (UIAutomation). No npm
-packages, no build step.
+Requires the **.NET 8 SDK**. Live reflection also requires **Windows PowerShell 5.1** and the RTW3 game. There are no npm package dependencies.
 
 ```powershell
 cd rtw3-toolkit
-npm start            # → http://127.0.0.1:<automatically assigned port>
-npm test             # core self-tests
+dotnet run --project Rtw3.Server/Rtw3.Server.csproj
+# optional npm wrappers: npm start / npm test
 ```
 
-Keep the terminal open while designing; closing it stops the local server.
-The server listens on port 0, so Windows chooses an available ephemeral port.
-Open the exact URL printed in the terminal; each launch may use a different port.
-It binds only to `127.0.0.1` (loopback), never to the network.
+The default listener is `http://127.0.0.1:0`: Windows assigns an available ephemeral port. Open the **exact URL printed in the terminal**; each launch may use a different port. The server binds only to loopback.
+
+For a stable installed-PWA origin, set a loopback URL explicitly:
+
+```powershell
+$env:RTW3_URL = "http://127.0.0.1:5713"
+dotnet run --project Rtw3.Server/Rtw3.Server.csproj
+```
+
+If the game folder is not a sibling of this repository, set `RTW3_GAME_DIR` to its location.
+
+Keep the terminal open while designing; closing it stops the server.
+
+## Tests and report
+
+```powershell
+dotnet run --project Rtw3.Server.Tests/Rtw3.Server.Tests.csproj
+dotnet run --project Rtw3.Server/Rtw3.Server.csproj -- --report B3A0.tdf
+```
+
+The self-tests cover quantisation, AA compilation, validation, and TDF round trips. The TDF integration checks use the local game fixture when it is available.
 
 ## Use it
 
-1. **Open RTW3** on the **Ship design** screen with the **Guns** tab visible (the
-   groups for Main guns, Secondary guns, Tertiary guns and AA must be on screen).
+1. **Open RTW3** on the **Ship design** screen with the **Guns** tab visible (Main, Secondary, Tertiary and AA groups on screen).
 2. **Read from designer** — the Shipyard reads the live controls and fills the fields.
-3. **Edit** speed, armour, calibres, counts, class name and AA battery in decimals.
-   The preview table shows every `requested → stored` value as you type.
-4. **Compile & reflect** — the compiled integers are written into the designer (spin
-   boxes via real input, armour combos via combo messages), then read back and compared
-   field by field. You get `18/18 fields read back identically` when all is well.
+3. **Edit** speed, armour, calibres, counts, class name and AA battery in decimals. The preview shows every `requested → stored` value.
+4. **Compile & reflect** — compiled integers are written into the designer, then read back and compared field by field.
 5. **Download JSON** — the same compiled values, indented, for manual entry or scripting.
 
-What reflection touches: speed, the nine armour slots, main/secondary/tertiary calibre,
-secondary/tertiary gun counts, LAA, MAA and the class-name box. Everything else in the
-designer (displacement, turrets, hull, graphics, fire control, directors …) is left
-exactly as you set it in-game.
+Reflection touches speed, nine armour slots, main/secondary/tertiary calibre, secondary/tertiary counts, LAA, MAA and the class-name box. Other designer fields are left unchanged.
 
-## Why a local server and a port? (the short version)
+## Architecture
 
-- The page in your browser is the **client**; it may not spawn processes or send input
-  to another program — that is the browser sandbox. The Node process is the **server**
-  and is the only part allowed to run the PowerShell UI-Automation helper that reads
-  and writes the RTW3 window.
-- They talk over HTTP on `127.0.0.1:<port>`: a port is just the loopback address of
-  that one small local conversation. `127.0.0.1` is reachable only from this machine,
-  so being the only user is exactly why loopback is enough.
-- The server binds port 0 on loopback; Windows assigns a free ephemeral port. The
-  actual URL is printed to the terminal, and each launch may choose a different port.
-- Why not plain files? A `file://` HTML page cannot run PowerShell or drive the game
-  window at all. The JSON export by itself *could* be a plain client-side page, but
-  reflection cannot.
+- The browser is the **client**. Browser sandboxing prevents it from spawning PowerShell or driving the game window.
+- The ASP.NET Core process is the **server**. It serves the frontend and API, and is the only part that launches the PowerShell UI-Automation helper.
+- The helper is embedded in `Rtw3.Server/Reflection/ReflectScript.cs`; `ProcessStartInfo` launches it with hidden-window flags. There is no standalone `.ps1` file to maintain.
+- HTTP uses `127.0.0.1:<port>`. A `file://` page cannot perform live reflection; JSON export alone can still be used manually.
+
+## PWA
+
+`public/manifest.webmanifest`, `public/sw.js`, and PNG icons provide an installable app shell. The service worker caches only static shell files; **`/api/*` requests are never cached**, because live reflection needs the running server.
+
+Port `0` is ideal for the normal terminal workflow. An installed PWA has an origin that includes its port, so use `RTW3_URL` with a fixed loopback port if you want the installed app to reopen at the same address after a restart.
 
 ## Quantiser (bounds from the executable's own form, v1.00.78)
 
@@ -68,75 +71,47 @@ exactly as you set it in-game.
 | Secondary/Tertiary count | whole guns, 0–24 | integer | `20` |
 | AA | LAA / MAA barrel counts, 0–1000 | integer mm + mounts × barrels | see below |
 
-Armour maxima: belt 20, belt extended 16, upper belt 16, deck 16, deck extended 16,
-conning tower 21, turrets 26, turret top 16, secondary 16 in. Out-of-range values are
-clamped and reported. Rounding policy: nearest (ties up), always up, always down.
+Armour maxima: belt 20, belt extended 16, upper belt 16, deck 16, deck extended 16, conning tower 21, turrets 26, turret top 16, secondary 16 in. Out-of-range values are clamped and reported. Rounding policy: nearest (ties up), always up, always down.
 
 ## AA battery compiler
 
-RTW3 stores no AA calibre — only two counters, `LAA` (light) and `MAA` (medium),
-counting gun barrels. The compiler restores granularity inside that model:
+RTW3 stores no AA calibre — only two counters, `LAA` (light) and `MAA` (medium), counting gun barrels.
 
 - Each row is a bore diameter in **integer millimetres, 12–40**.
-- **Light 12–26 mm → LAA · Medium 27–40 mm → MAA** (our midpoint contract; the game
-  itself does not define a cutoff). Over 40 mm is rejected — use Secondary/Tertiary.
-- One row per calibre; duplicates are refused. Within a row there are as many **mount
-  types** as needed (`mounts × barrels/mount`), e.g. Yamato's 25 mm: `52×3 + 6×1`.
-- Barrels are summed per band: `52×3 + 6×1 + 2×2 = 170 LAA`.
-- 127 mm guns are out of scope: model them as 5-inch dual-purpose guns in Secondary.
-- If no rows are declared and **Keep the designer's current AA** is ticked, the LAA/MAA
-  already present in the open designer are preserved unchanged. Untick to zero them.
+- **Light 12–26 mm → LAA · Medium 27–40 mm → MAA**. Over 40 mm is rejected; use Secondary/Tertiary.
+- One row per calibre; duplicates are refused. A row may contain several mount types (`mounts × barrels/mount`).
+- Barrels are summed per band. For example, `52×3 + 6×1 + 2×2 = 170 LAA`.
+- 127 mm guns are out of scope; model them as 5-inch dual-purpose guns in Secondary.
+- If no rows are declared and **Keep the designer's current AA** is ticked, existing LAA/MAA values are preserved. Untick to zero them.
 
 ## Known limits
 
-- **AA is tech-gated in-game.** Stock designs carry no AA before 1919; a 1890 designer
-  does not have the AA group at all. The helper reports `AA controls not available`
-  and only writes AA if the controls exist (verified in a 1935 game).
-- **Reflection needs the Guns tab active** and the RTW3 window on the same desktop.
-  The helper uses real mouse/SendKeys for spin edits and class name (so it briefly
-  takes foreground), and Win32 combo messages for armour. Do not touch the game while
-  it is reflecting (~9 s).
-- **Derived values are the game's job.** Reflection changes only inputs; the game
-  recalculates weight/cost/Hp as you edit. You may end up overweight — raise
-  Displacement in the designer or start from a suitable hull.
-- Secondary/tertiary counts changed by reflection keep the existing mount positions.
-- No editing of main turret counts/layout, superstructure, hull shape or graphics.
-- The older `.tdf` template APIs still exist (`/api/compile`, `/api/save`) and
-  `out\Test Ship.tdf` is a sample; the UI no longer uses them.
+- **AA is tech-gated in-game.** Older designers may not have the AA group; the helper writes AA only when those controls exist.
+- **Reflection needs the Guns tab active** and the RTW3 window on the same desktop. The helper uses mouse/SendKeys and Win32 combo messages, so do not touch the game while it is reflecting.
+- **Derived values are the game's job.** Reflection changes inputs; the game recalculates weight/cost/Hp.
+- Secondary/tertiary count changes keep existing mount positions. Main turret layout, superstructure, hull and graphics are not edited.
+- The older `.tdf` APIs (`/api/compile` and `/api/save`) remain available; the current UI uses live resolution and reflection.
 
 ## Files
 
 ```
-src/schema.ts      bounds from the executable's DFM
-src/quantise.ts    lattice rounding with reported loss
-src/aa.ts          AA battery compiler
-src/resolve.ts     shared resolver + JSON export builder
-src/tdf.ts         .tdf/.ttp parser + line-preserving writer
-src/compile.ts     legacy .tdf template compiler
-src/reflect.ps1    Windows UIAutomation helper (read / apply / readback)
-src/reflect.ts     Node wrapper + readback verification
-src/server.ts      node:http server, live APIs + port-0 startup
-src/selftest.ts    12 core assertions (npm test)
-src/report.ts      CLI ship-card reader
-public/            index.html, app.js, style.css
-research/dfm/      local-only extracted definitions (gitignored)
-research/FINDINGS.md  local-only notes (gitignored)
-out/               local logs and samples (gitignored)
+Rtw3.Server/                 ASP.NET Core server and ported core logic
+Rtw3.Server/Core/            quantiser, resolver, AA compiler, TDF editor
+Rtw3.Server/Reflection/      embedded PowerShell helper + ProcessStartInfo wrapper
+Rtw3.Server.Tests/           C# self-tests
+public/                      HTML/CSS/JS, manifest, service worker and icons
+research/                    local-only notes and extracted resources (gitignored)
+out/                         local logs and generated designs (gitignored)
 ```
 
 ## Local-only material
 
-`out/`, `research/dfm/`, `research/FINDINGS.md`, and game `.tdf`/`.ttp` files are ignored by Git. Review game-related documentation and redistribution rights before making this repository public.
+`out/`, `research/`, and game `.tdf`/`.ttp` files are ignored by Git. Review game-related documentation and redistribution rights before making this repository public.
 
 ## Verification status
 
-- `npm test`: 12/12 core checks pass.
-- 1935 Germany game, Ship design screen, live API: `/api/reflect` wrote speed 28,
-  nine armour values, calibres 15/5/4, counts 16/8, LAA 166, MAA 20 and class name;
-  **18/18 readback fields matched** after fixing stale UIA readback.
-- Headless-Edge UI run: Read filled fields from the designer (speed 28, belt 13.5,
-  main 15, counts 16/8, LAA 166/MAA 20 kept); editing to 33.7 kn, 12.34 in, 15.5/4.2 in,
-  20/10 guns, 25 mm 20×2 + 40 mm 5×4 reflected to 34 kn, 12.5 in, 16/4 in, 20/10,
-  LAA 40 / MAA 20 — `Reflected into the designer — 18/18 fields read back identically`.
-- Port 0: the server prints the actual bound loopback URL; simultaneous instances
-  can use different ephemeral ports.
+- **C# self-tests:** 12/12 checks pass.
+- **HTTP smoke tests:** metadata, 1,230 base designs, base loading, compile/save, and PWA assets pass.
+- **Port 0:** the actual bound loopback URL is printed; simultaneous instances can use different ephemeral ports.
+- **Embedded PowerShell read/apply paths:** return the expected “RTW3 is not running” result when the game is closed.
+- The earlier Node implementation had live in-game 18/18 readback verification. The C# wrapper embeds the same helper, but a fresh game-open apply/readback test is still recommended for this migration.

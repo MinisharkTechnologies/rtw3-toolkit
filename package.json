@@ -5,8 +5,8 @@
   "type": "module",
   "description": "Precision companion designer for Rule the Waves III ship design files",
   "scripts": {
-    "start": "node src/server.ts",
-    "test": "node src/selftest.ts",
-    "report": "node src/report.ts"
+    "start": "dotnet run --project Rtw3.Server/Rtw3.Server.csproj",
+    "test": "dotnet run --project Rtw3.Server.Tests/Rtw3.Server.Tests.csproj",
+    "report": "dotnet run --project Rtw3.Server/Rtw3.Server.csproj -- --report"
   }
 }

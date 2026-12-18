@@ -30,8 +30,7 @@ Desktop.ini
 
 # Local game data and extracted resources
 # Review redistribution rights before publishing these locally.
-research/dfm/
-research/FINDINGS.md
+research/
 *.tdf
 *.ttp
 
