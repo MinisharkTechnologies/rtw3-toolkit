@@ -77,7 +77,8 @@ public static class ShipResolver
                 errors.Add($"{def.Label}: accepts at most {def.Decimals} decimal place (got {raw.Value.ToString(CultureInfo.InvariantCulture)}).");
                 continue;
             }
-            var q = Quantise.Value(raw.Value, new QuantSpec(1, def.Min, def.Max), mode);
+            // Calibre ties round down under Nearest: conservative naval design policy.
+            var q = Quantise.Value(raw.Value, new QuantSpec(1, def.Min, def.Max), mode, QuantTie.HalfDown);
             logs.Add(Log(def.Key, def.Label, raw.Value, q.Realised, "in", q.Delta, q.Clamped));
             if (q.Clamped) warnings.Add($"{def.Label}: {raw.Value.ToString(CultureInfo.InvariantCulture)} in is outside the game's {def.Min.ToString(CultureInfo.InvariantCulture)}–{def.Max.ToString(CultureInfo.InvariantCulture)} in range; clamped to {q.Realised.ToString(CultureInfo.InvariantCulture)} in.");
             calibreOut[def.Key] = new SlotQuant(q, Quantise.JsRound(q.Realised));

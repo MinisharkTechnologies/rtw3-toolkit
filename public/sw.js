@@ -1,4 +1,4 @@
-const CACHE_NAME = "rtw3-shipyard-v1";
+const CACHE_NAME = "rtw3-shipyard-v2";
 const SHELL = [
   "/", "/index.html", "/app.js", "/style.css", "/manifest.webmanifest",
   "/icons/icon-192.png", "/icons/icon-512.png"

@@ -26,6 +26,29 @@ Check("quantiser: up / down / clamp", () =>
     var q = Quantise.Value(41, new QuantSpec(1, 0, 40));
     Equal(40.0, q.Realised); True(q.Clamped, "expected clamp");
  });
+Check("quantiser: half-down tie policy", () =>
+ {
+    var spec = new QuantSpec(1, 2, 20);
+    Equal(13.0, Quantise.Value(13.5, spec, QuantMode.Nearest, QuantTie.HalfDown).Realised);
+    Equal(4.0, Quantise.Value(4.5, spec, QuantMode.Nearest, QuantTie.HalfDown).Realised);
+    Equal(2.0, Quantise.Value(2.5, spec, QuantMode.Nearest, QuantTie.HalfDown).Realised);
+    Equal(13.0, Quantise.Value(13.49, spec, QuantMode.Nearest, QuantTie.HalfDown).Realised);
+    Equal(14.0, Quantise.Value(13.51, spec, QuantMode.Nearest, QuantTie.HalfDown).Realised);
+ });
+Check("resolver: Nearest calibre .5 ties round down", () =>
+ {
+    var resolved = ShipResolver.Resolve(new ResolveInput
+    {
+        Mode = "nearest", Speed = 18,
+        Armour = Schema.ArmourSlots.ToDictionary(slot => slot.Key, _ => (double?)0),
+        Guns = new GunsInput { Main = 13.5, Secondary = 4.5, Tertiary = 3.5, SecondaryCount = 0, TertiaryCount = 0 },
+        Aa = new()
+    });
+    True(resolved.Ok, string.Join(" | ", resolved.Errors));
+    Equal(13.0, resolved.Values!.Guns.Main);
+    Equal(4.0, resolved.Values.Guns.Secondary);
+    Equal(3.0, resolved.Values.Guns.Tertiary);
+ });
 Check("AA: light and medium batteries", () =>
  {
     var result = AaCompiler.Compile(new[]

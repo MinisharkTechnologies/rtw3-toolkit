@@ -92,7 +92,9 @@ Port `0` is ideal for the normal terminal workflow. An installed PWA has an orig
 | Secondary/Tertiary count | whole guns, 0–24 | integer | `20` |
 | AA | LAA / MAA barrel counts, 0–1000 | integer mm + mounts × barrels | see below |
 
-Armour maxima: belt 20, belt extended 16, upper belt 16, deck 16, deck extended 16, conning tower 21, turrets 26, turret top 16, secondary 16 in. Out-of-range values are clamped and reported. Rounding policy: nearest (ties up), always up, always down.
+Armour maxima: belt 20, belt extended 16, upper belt 16, deck 16, deck extended 16, conning tower 21, turrets 26, turret top 16, secondary 16 in. Out-of-range values are clamped and reported.
+
+Rounding policy: **Nearest** uses half-up for speed and armour, but exact `.5` ties for **Main, Secondary and Tertiary calibres round down** (e.g. Orion's 13.5 in main gun → 13 in; 4.5 in secondary → 4 in; 3.5 in tertiary → 3 in). **Always up** and **Always down** still behave as named.
 
 ## AA battery compiler
 
@@ -138,7 +140,7 @@ This project is licensed under **AGPL-3.0-only**. See [LICENSE](LICENSE) for the
 
 ## Verification status
 
-- **C# self-tests:** 12/12 checks pass from the nested game-folder layout.
+- **C# self-tests:** 14/14 checks pass from the nested game-folder layout.
 - **HTTP smoke tests:** metadata, 1,230 base designs, base loading, compile/save, and PWA assets pass.
 - **Port 0:** the actual bound loopback URL is printed; simultaneous instances can use different ephemeral ports.
 - **Game-open reflection:** the C# wrapper applied a temporary design with 17/17 readback fields matching, then restored the original values exactly.

@@ -1,6 +1,7 @@
 namespace Rtw3.Server.Core;
 
 public enum QuantMode { Nearest, Up, Down }
+public enum QuantTie { HalfUp, HalfDown, HalfEven }
 public sealed record QuantSpec(double Step, double Min, double Max);
 public sealed record QuantResult(double Requested, double Realised, double Delta, double Quanta, bool Clamped, bool Exact);
 
@@ -18,15 +19,25 @@ public static class Quantise
         double scaled = value * Math.Pow(10, decimals);
         return Math.Abs(scaled - JsRound(scaled)) < 1e-6;
     }
-    public static QuantResult Value(double value, QuantSpec spec, QuantMode mode = QuantMode.Nearest)
+    public static QuantResult Value(double value, QuantSpec spec, QuantMode mode = QuantMode.Nearest, QuantTie tie = QuantTie.HalfUp)
     {
         double rawQ = value / spec.Step;
-        double q = mode switch
+        double q;
+        if (mode == QuantMode.Up) q = Math.Ceiling(rawQ - Eps);
+        else if (mode == QuantMode.Down) q = Math.Floor(rawQ + Eps);
+        else
         {
-            QuantMode.Up => Math.Ceiling(rawQ - Eps),
-            QuantMode.Down => Math.Floor(rawQ + Eps),
-            _ => Math.Floor(rawQ + 0.5 + Eps)
-        };
+            double lower = Math.Floor(rawQ);
+            double fraction = rawQ - lower;
+            if (fraction > 0.5 + Eps) q = lower + 1;
+            else if (fraction < 0.5 - Eps) q = lower;
+            else q = tie switch
+            {
+                QuantTie.HalfDown => lower,
+                QuantTie.HalfEven => Math.Abs(lower % 2) < 0.5 ? lower : lower + 1,
+                _ => lower + 1
+            };
+        }
         double minQ = JsRound(spec.Min / spec.Step);
         double maxQ = JsRound(spec.Max / spec.Step);
         bool outOfRange = value < spec.Min - Eps || value > spec.Max + Eps;
