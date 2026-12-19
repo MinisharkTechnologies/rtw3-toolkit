@@ -7,7 +7,9 @@
   "scripts": {
     "start": "dotnet run --project Rtw3.Server/Rtw3.Server.csproj",
     "test": "dotnet run --project Rtw3.Server.Tests/Rtw3.Server.Tests.csproj",
-    "report": "dotnet run --project Rtw3.Server/Rtw3.Server.csproj -- --report"
+    "report": "dotnet run --project Rtw3.Server/Rtw3.Server.csproj -- --report",
+    "launcher": "dotnet run --project Rtw3.Launcher/Rtw3.Launcher.csproj",
+    "launcher:check": "dotnet run --project Rtw3.Launcher/Rtw3.Launcher.csproj -- --check"
   },
   "license": "AGPL-3.0-only"
 }

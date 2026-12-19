@@ -32,7 +32,7 @@ public static class Program
         repoRoot = FindRepoRoot();
         publicDir = Path.Combine(repoRoot, "public");
         outDir = Path.Combine(repoRoot, "out");
-        string gameDir = Environment.GetEnvironmentVariable("RTW3_GAME_DIR") ?? Path.GetFullPath(Path.Combine(repoRoot, "..", "Rule The Waves III"));
+        string gameDir = ResolveGameDir(repoRoot);
         idsDir = Path.Combine(gameDir, "Data", "IDes");
         if (args.Length > 0 && args[0] == "--report") { RunReport(args.Skip(1).ToArray()); return; }
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = args, ContentRootPath = repoRoot });
@@ -84,6 +84,26 @@ public static class Program
             Console.WriteLine($"  cost {design.Cost}  upkeep {design.Upkeep}");
         }
     }
+    private static string ResolveGameDir(string toolkitRoot)
+    {
+        string? explicitDir = Environment.GetEnvironmentVariable("RTW3_GAME_DIR");
+        if (!string.IsNullOrWhiteSpace(explicitDir)) return Path.GetFullPath(explicitDir);
+        string? parent = Directory.GetParent(toolkitRoot)?.FullName;
+        var candidates = new List<string>();
+        if (parent is not null)
+        {
+            candidates.Add(parent);
+            candidates.Add(Path.Combine(parent, "Rule The Waves III"));
+        }
+        candidates.Add(Path.Combine(toolkitRoot, "Rule The Waves III"));
+        candidates.Add(toolkitRoot);
+        foreach (string candidate in candidates)
+        {
+            if (Directory.Exists(Path.Combine(candidate, "Data", "IDes")) || File.Exists(Path.Combine(candidate, "RTW3.exe"))) return Path.GetFullPath(candidate);
+        }
+        return Path.GetFullPath(parent is not null ? Path.Combine(parent, "Rule The Waves III") : toolkitRoot);
+    }
+
     private static string FindRepoRoot()
     {
         foreach (string start in new[] { Directory.GetCurrentDirectory(), AppContext.BaseDirectory })

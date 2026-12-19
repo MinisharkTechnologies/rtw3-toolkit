@@ -58,9 +58,27 @@ Check("AA: spinner limit enforced", () =>
     var result = AaCompiler.Compile(new[] { new AaCalibreInput { Mm = 20, Groups = new() { new AaGroupInput { Mounts = 251, Barrels = 4 } } } });
     True(!result.Ok && result.Errors.Any(error => error.Contains("1000")), "limit was not enforced");
  });
-string gameFile = Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), "..", "Rule The Waves III", "Data", "IDes", "B3A0.tdf"));
+string? FindGameFixture()
+{
+    string? explicitDir = Environment.GetEnvironmentVariable("RTW3_GAME_DIR");
+    var candidates = new List<string>();
+    if (!string.IsNullOrWhiteSpace(explicitDir)) candidates.Add(Path.Combine(explicitDir, "Data", "IDes", "B3A0.tdf"));
+    foreach (string start in new[] { Directory.GetCurrentDirectory(), AppContext.BaseDirectory })
+    {
+        var directory = new DirectoryInfo(start);
+        while (directory is not null)
+        {
+            candidates.Add(Path.Combine(directory.FullName, "Data", "IDes", "B3A0.tdf"));
+            candidates.Add(Path.Combine(directory.FullName, "Rule The Waves III", "Data", "IDes", "B3A0.tdf"));
+            directory = directory.Parent;
+        }
+    }
+    foreach (string candidate in candidates) if (File.Exists(candidate)) return Path.GetFullPath(candidate);
+    return null;
+}
+string? gameFile = FindGameFixture();
 string crlf = ((char)13).ToString() + ((char)10).ToString();
-if (File.Exists(gameFile))
+if (gameFile is not null)
 {
     Check("TDF: patch B3A0 and round-trip", () =>
     {

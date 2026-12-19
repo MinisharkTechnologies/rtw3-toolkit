@@ -7,6 +7,22 @@ namespace Rtw3.Server.Reflection;
 public sealed class PowerShellReflectionRunner
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
+    private static readonly string PowerShellPath = ResolvePowerShellPath();
+
+    private static string ResolvePowerShellPath()
+    {
+        string[] candidates =
+        {
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell", "v1.0", "powershell.exe"),
+            Path.Combine(Environment.GetEnvironmentVariable("SystemRoot") ?? "", "System32", "WindowsPowerShell", "v1.0", "powershell.exe"),
+            @"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"
+        };
+        foreach (string candidate in candidates)
+        {
+            if (!string.IsNullOrWhiteSpace(candidate) && File.Exists(candidate)) return candidate;
+        }
+        return "powershell.exe";
+    }
     private static string Quote(string value) => value.Replace("'", "''");
     private static string BuildCommand(string mode, string? payloadFile) =>
         "& {" + Environment.NewLine + ReflectScript.Text + Environment.NewLine + "} -Mode '" + Quote(mode) + "' -PayloadFile '" + Quote(payloadFile ?? "") + "'";
@@ -14,7 +30,7 @@ public sealed class PowerShellReflectionRunner
     {
         var start = new ProcessStartInfo
         {
-            FileName = "powershell.exe",
+            FileName = PowerShellPath,
             UseShellExecute = false,
             CreateNoWindow = true,
             WindowStyle = ProcessWindowStyle.Hidden,
