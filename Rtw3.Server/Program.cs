@@ -165,11 +165,8 @@ public static class Program
         app.MapGet("/index.html", () => Static("index.html", "text/html; charset=utf-8"));
         app.MapGet("/app.js", () => Static("app.js", "text/javascript; charset=utf-8"));
         app.MapGet("/style.css", () => Static("style.css", "text/css; charset=utf-8"));
-        app.MapGet("/icons/{file}", (string file) =>
-        {
-            if (file != "icon-192.png" && file != "icon-512.png") return Results.NotFound();
-            return Static(Path.Combine("icons", file), "image/png");
-        });
+        app.MapGet("/icons/icon-192.png", () => Static(Path.Combine("icons", "icon-192.png"), "image/png"));
+	app.MapGet("/icons/icon-512.png", () => Static(Path.Combine("icons", "icon-512.png"), "image/png"));
         app.MapGet("/favicon.ico", () => Results.NoContent());
         app.MapGet("/api/meta", () => Results.Json(new Dictionary<string, object?>
         {
