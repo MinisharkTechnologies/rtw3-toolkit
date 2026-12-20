@@ -166,13 +166,17 @@ public static class Program
         app.MapGet("/app.js", () => Static("app.js", "text/javascript; charset=utf-8"));
         app.MapGet("/style.css", () => Static("style.css", "text/css; charset=utf-8"));
         app.MapGet("/icons/icon-192.png", () => Static(Path.Combine("icons", "icon-192.png"), "image/png"));
-	app.MapGet("/icons/icon-512.png", () => Static(Path.Combine("icons", "icon-512.png"), "image/png"));
+        app.MapGet("/icons/icon-512.png", () => Static(Path.Combine("icons", "icon-512.png"), "image/png"));
         app.MapGet("/favicon.ico", () => Results.NoContent());
         app.MapGet("/api/meta", () => Results.Json(new Dictionary<string, object?>
         {
-            ["ok"] = true, ["armourSlots"] = Schema.ArmourSlots, ["armourStep"] = Schema.ArmourStepIn,
-            ["speed"] = Schema.SpeedBounds, ["gunCalibres"] = Schema.GunCalibres,
-            ["gunCounts"] = Schema.GunCountBounds, ["aa"] = Schema.Aa
+            ["ok"] = true,
+            ["armourSlots"] = Schema.ArmourSlots,
+            ["armourStep"] = Schema.ArmourStepIn,
+            ["speed"] = Schema.SpeedBounds,
+            ["gunCalibres"] = Schema.GunCalibres,
+            ["gunCounts"] = Schema.GunCountBounds,
+            ["aa"] = Schema.Aa
         }));
         app.MapGet("/api/bases", async () =>
         {
@@ -219,8 +223,13 @@ public static class Program
 
     private static Dictionary<string, object?> ResolvePayload(ResolveResult resolved, string? json) => new()
     {
-        ["ok"] = resolved.Ok, ["errors"] = resolved.Errors, ["warnings"] = resolved.Warnings,
-        ["logs"] = resolved.Logs, ["aa"] = resolved.Aa, ["values"] = resolved.Values, ["json"] = json
+        ["ok"] = resolved.Ok,
+        ["errors"] = resolved.Errors,
+        ["warnings"] = resolved.Warnings,
+        ["logs"] = resolved.Logs,
+        ["aa"] = resolved.Aa,
+        ["values"] = resolved.Values,
+        ["json"] = json
     };
 
     private static async Task<T> WithReflectionLock<T>(Func<Task<T>> action)
@@ -250,8 +259,11 @@ public static class Program
             Armour = new Dictionary<string, double>(values.Armour),
             Guns = new ApplyGuns
             {
-                Main = values.Guns.Main, Secondary = values.Guns.Secondary, Tertiary = values.Guns.Tertiary,
-                SecondaryCount = values.Guns.SecondaryCount, TertiaryCount = values.Guns.TertiaryCount
+                Main = values.Guns.Main,
+                Secondary = values.Guns.Secondary,
+                Tertiary = values.Guns.Tertiary,
+                SecondaryCount = values.Guns.SecondaryCount,
+                TertiaryCount = values.Guns.TertiaryCount
             },
             Aa = new ApplyAa { LAA = values.Aa.LAA, MAA = values.Aa.MAA }
         };
@@ -337,18 +349,33 @@ public static class Program
         int mainGuns = (int)turrets.Sum(turret => turret.Guns);
         var meta = new Dictionary<string, object?>
         {
-            ["file"] = info.File, ["name"] = info.Name, ["type"] = info.Type, ["year"] = info.Year,
-            ["tons"] = info.Tons, ["speed"] = info.Speed, ["hp"] = design.Hp, ["cost"] = design.Cost,
-            ["upkeep"] = design.Upkeep, ["mainGuns"] = mainGuns, ["turretCount"] = turrets.Count,
+            ["file"] = info.File,
+            ["name"] = info.Name,
+            ["type"] = info.Type,
+            ["year"] = info.Year,
+            ["tons"] = info.Tons,
+            ["speed"] = info.Speed,
+            ["hp"] = design.Hp,
+            ["cost"] = design.Cost,
+            ["upkeep"] = design.Upkeep,
+            ["mainGuns"] = mainGuns,
+            ["turretCount"] = turrets.Count,
             ["turretSummary"] = string.Join(" ", turrets.Select(turret => turret.Pos + turret.Guns))
         };
         return Results.Json(new Dictionary<string, object?>
         {
-            ["ok"] = true, ["file"] = info.File, ["meta"] = meta, ["armour"] = armour,
+            ["ok"] = true,
+            ["file"] = info.File,
+            ["meta"] = meta,
+            ["armour"] = armour,
             ["guns"] = new Dictionary<string, object?>
             {
-                ["main"] = guns.Main, ["secondary"] = guns.Secondary, ["tertiary"] = guns.Tertiary,
-                ["secondaryCount"] = guns.SecondaryCount, ["tertiaryCount"] = guns.TertiaryCount, ["mainGuns"] = mainGuns
+                ["main"] = guns.Main,
+                ["secondary"] = guns.Secondary,
+                ["tertiary"] = guns.Tertiary,
+                ["secondaryCount"] = guns.SecondaryCount,
+                ["tertiaryCount"] = guns.TertiaryCount,
+                ["mainGuns"] = mainGuns
             },
             ["aa"] = new Dictionary<string, object?> { ["light"] = aa.Light, ["medium"] = aa.Medium }
         });

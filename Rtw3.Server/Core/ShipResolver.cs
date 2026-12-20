@@ -145,9 +145,15 @@ public static class ShipResolver
     }
     private static readonly Dictionary<string, string> ArmourExportKeys = new()
     {
-        ["B"] = "belt", ["BE"] = "belt_extended", ["BU"] = "upper_belt",
-        ["D"] = "deck", ["DE"] = "deck_extended", ["CT"] = "conning_tower",
-        ["T"] = "turrets", ["TT"] = "turret_top", ["SEC"] = "secondary_guns"
+        ["B"] = "belt",
+        ["BE"] = "belt_extended",
+        ["BU"] = "upper_belt",
+        ["D"] = "deck",
+        ["DE"] = "deck_extended",
+        ["CT"] = "conning_tower",
+        ["T"] = "turrets",
+        ["TT"] = "turret_top",
+        ["SEC"] = "secondary_guns"
     };
     public static string BuildExportJson(CompileValues values, string? className = null)
     {
@@ -160,8 +166,10 @@ public static class ShipResolver
         }
         var data = new Dictionary<string, object?>
         {
-            ["Speed"] = values.Speed, ["DesignSpeed"] = values.Speed,
-            ["LAA"] = values.Aa.LAA, ["MAA"] = values.Aa.MAA
+            ["Speed"] = values.Speed,
+            ["DesignSpeed"] = values.Speed,
+            ["LAA"] = values.Aa.LAA,
+            ["MAA"] = values.Aa.MAA
         };
         string name = (className ?? "").Trim();
         if (name.Length > 0) data["Name"] = name;
@@ -192,8 +200,10 @@ public static class ShipResolver
                 ["Armor"] = armourTdf,
                 ["Guns"] = new Dictionary<string, object?>
                 {
-                    ["Main"] = values.Guns.Main, ["Secondary"] = values.Guns.Secondary,
-                    ["Tertiary"] = values.Guns.Tertiary, ["SecNo"] = values.Guns.SecondaryCount,
+                    ["Main"] = values.Guns.Main,
+                    ["Secondary"] = values.Guns.Secondary,
+                    ["Tertiary"] = values.Guns.Tertiary,
+                    ["SecNo"] = values.Guns.SecondaryCount,
                     ["TerNo"] = values.Guns.TertiaryCount
                 }
             }

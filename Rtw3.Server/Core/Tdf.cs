@@ -77,9 +77,15 @@ public static class Tdf
         {
             var labels = new Dictionary<string, string>
             {
-                ["B"] = "Belt", ["BE"] = "Belt (extended)", ["BU"] = "Upper belt",
-                ["D"] = "Deck", ["DE"] = "Deck (ext.)", ["CT"] = "Conning tower",
-                ["T"] = "Turrets", ["TT"] = "Turret top", ["SEC"] = "Secondary"
+                ["B"] = "Belt",
+                ["BE"] = "Belt (extended)",
+                ["BU"] = "Upper belt",
+                ["D"] = "Deck",
+                ["DE"] = "Deck (ext.)",
+                ["CT"] = "Conning tower",
+                ["T"] = "Turrets",
+                ["TT"] = "Turret top",
+                ["SEC"] = "Secondary"
             };
             return labels.Select(pair => new ArmourSlot(pair.Key, pair.Value, I("Armor", pair.Key) / 2.0)).ToArray();
         }
