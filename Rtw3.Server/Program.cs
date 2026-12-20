@@ -27,6 +27,20 @@ public static class Program
 
     public static async Task Main(string[] args)
     {
+        Prepare();
+        if (args.Length > 0 && args[0] == "--report") { RunReport(args.Skip(1).ToArray()); return; }
+        var app = BuildApp(args);
+        await app.StartAsync();
+        var server = app.Services.GetRequiredService<IServer>();
+        var addresses = server.Features.Get<IServerAddressesFeature>()?.Addresses ?? app.Urls;
+        foreach (string address in addresses) Console.WriteLine($"RTW3 Shipyard listening on {address}");
+        Console.WriteLine($"Game data: {idsDir}");
+        Console.WriteLine("Open the URL above in a browser. Keep this window open while you design.");
+        await app.WaitForShutdownAsync();
+    }
+
+    public static void Prepare()
+    {
         System.Globalization.CultureInfo.DefaultThreadCurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
         System.Globalization.CultureInfo.DefaultThreadCurrentUICulture = System.Globalization.CultureInfo.InvariantCulture;
         repoRoot = FindRepoRoot();
@@ -34,8 +48,20 @@ public static class Program
         outDir = Path.Combine(repoRoot, "out");
         string gameDir = ResolveGameDir(repoRoot);
         idsDir = Path.Combine(gameDir, "Data", "IDes");
-        if (args.Length > 0 && args[0] == "--report") { RunReport(args.Skip(1).ToArray()); return; }
+    }
+
+    public static bool TryReport(string[] args)
+    {
+        Prepare();
+        if (args.Length > 0 && args[0] == "--report") { RunReport(args.Skip(1).ToArray()); return true; }
+        return false;
+    }
+
+    public static WebApplication BuildApp(string[] args)
+    {
+        Prepare();
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = args, ContentRootPath = repoRoot });
+        builder.Logging.ClearProviders();
         string listenUrl = Environment.GetEnvironmentVariable("RTW3_URL") ?? "http://127.0.0.1:0";
         builder.WebHost.UseUrls(listenUrl);
         builder.Services.ConfigureHttpJsonOptions(options =>
@@ -57,13 +83,22 @@ public static class Program
             }
         });
         RegisterEndpoints(app);
+        return app;
+    }
+
+    public static async Task<WebApplication> StartHostedAsync(string[] args)
+    {
+        Prepare();
+        var app = BuildApp(args);
         await app.StartAsync();
+        return app;
+    }
+
+    public static string ListeningUrl(WebApplication app)
+    {
         var server = app.Services.GetRequiredService<IServer>();
         var addresses = server.Features.Get<IServerAddressesFeature>()?.Addresses ?? app.Urls;
-        foreach (string address in addresses) Console.WriteLine($"RTW3 Shipyard listening on {address}");
-        Console.WriteLine($"Game data: {idsDir}");
-        Console.WriteLine("Open the URL above in a browser. Keep this window open while you design.");
-        await app.WaitForShutdownAsync();
+        return addresses.FirstOrDefault() ?? "";
     }
 
     private static void RunReport(string[] requested)
@@ -130,8 +165,6 @@ public static class Program
         app.MapGet("/index.html", () => Static("index.html", "text/html; charset=utf-8"));
         app.MapGet("/app.js", () => Static("app.js", "text/javascript; charset=utf-8"));
         app.MapGet("/style.css", () => Static("style.css", "text/css; charset=utf-8"));
-        app.MapGet("/manifest.webmanifest", () => Static("manifest.webmanifest", "application/manifest+json"));
-        app.MapGet("/sw.js", () => Static("sw.js", "text/javascript; charset=utf-8"));
         app.MapGet("/icons/{file}", (string file) =>
         {
             if (file != "icon-192.png" && file != "icon-512.png") return Results.NotFound();

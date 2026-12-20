@@ -1,55 +1,36 @@
 # RTW3 Shipyard — live reflection into Rule the Waves III
 
-A local web app that accepts **decimal ship specifications** — speed, armour, gun calibres and a multi-calibre AA battery — quantises them to what Rule the Waves III can store, and **writes compiled values into the open Ship design screen**. The backend is ASP.NET Core; the frontend is HTML/CSS/JS with a PWA shell.
+A single desktop executable that accepts **decimal ship specifications** — speed, armour, gun calibres and a multi-calibre AA battery — quantises them to what Rule the Waves III can store, and **writes compiled values into the open Ship design screen**. The backend is ASP.NET Core fused in-process behind a Photino.NET window; the frontend is HTML/CSS/JS.
 
 If RTW3 is not open, compiled values are still available as indented JSON (designer units and raw `.tdf` field values) for manual entry.
 
 ## Run it
 
-Requires the **.NET 8 SDK** to build/run from source, and the **.NET 8 runtime** to run the prebuilt launcher. Live reflection also requires **Windows PowerShell 5.1** and the RTW3 game. There are no npm package dependencies.
+Requires the **.NET 8 runtime** to run the prebuilt bundle, the **.NET 8 SDK** to build from source, **Windows PowerShell 5.1** and the RTW3 game for live reflection. There are no npm dependencies.
 
-The toolkit is designed to live inside the game folder as `Rule The Waves III\rtw3-toolkit`. Game-data lookup automatically detects that parent folder, as well as the older sibling layout where `rtw3-toolkit` sat next to `Rule The Waves III`.
+The toolkit lives inside the game folder as `Rule The Waves III\rtw3-toolkit`. Game-data lookup automatically detects that parent folder, as well as the older sibling layout.
+
+### One executable, one window
+
+Publish (or use a prebuilt) `dist\RTW3 Shipyard.exe` and double-click it: the server and the UI start fused in one process, one window, no console, no browser tab.
 
 ```powershell
 cd rtw3-toolkit
-dotnet run --project Rtw3.Server/Rtw3.Server.csproj
-# optional npm wrappers: npm start / npm test
+dotnet publish Rtw3.Shipyard/Rtw3.Shipyard.csproj -c Release --self-contained false -p:PublishSingleFile=true -o dist
+dist\RTW3 Shipyard.exe
 ```
 
-The default listener is `http://127.0.0.1:0`: Windows assigns an available ephemeral port. Open the **exact URL printed in the terminal**; each launch may use a different port. The server binds only to loopback.
+The listener binds loopback only (`http://127.0.0.1:0`, ephemeral port chosen by Windows; override with `RTW3_URL`). Close the window to stop everything.
 
-For a stable installed-PWA origin, set a loopback URL explicitly:
+`RTW3 Shipyard.exe --report [files...]` prints the quantiser report to the attached console instead of opening the window.
 
-```powershell
-$env:RTW3_URL = "http://127.0.0.1:5713"
-dotnet run --project Rtw3.Server/Rtw3.Server.csproj
-```
-
-## One-click launcher
-
-Run `RTW3 Shipyard.exe` in the toolkit folder. It starts the Release server, prints the assigned port and URL, and opens that exact URL in a new Brave tab. Press **Q then Enter**, or **Ctrl+C**, to stop the server.
-
-`RTW3 Shipyard.exe --check` verifies server startup without opening Brave. Set `BRAVE_PATH` if Brave is installed somewhere non-standard.
-
-The local `.exe` is generated and ignored by Git. Rebuild it with:
-
-```powershell
-dotnet build Rtw3.Server/Rtw3.Server.csproj -c Release
-dotnet publish Rtw3.Launcher/Rtw3.Launcher.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o dist
-Copy-Item dist\RTW3 Shipyard.exe .
-```
-
-It is a small framework-dependent single-file launcher and uses the installed .NET 8 runtime.
-
-If automatic detection is inconvenient, set `RTW3_GAME_DIR` to the folder containing `RTW3.exe`.
-
-Keep the terminal open while designing; closing it stops the server.
+If the WebView2 runtime is missing, the exe downloads and silently runs the Evergreen bootstrapper once before opening the window.
 
 ## Tests and report
 
 ```powershell
 dotnet run --project Rtw3.Server.Tests/Rtw3.Server.Tests.csproj
-dotnet run --project Rtw3.Server/Rtw3.Server.csproj -- --report B3A0.tdf
+dotnet run --project Rtw3.Shipyard/Rtw3.Shipyard.csproj -- --report B3A0.tdf
 ```
 
 The self-tests cover quantisation, AA compilation, validation, and TDF round trips. The TDF integration checks use the local game fixture when it is available.
@@ -66,19 +47,14 @@ Reflection touches speed, nine armour slots, main/secondary/tertiary calibre, se
 
 ## Architecture
 
-- The browser is the **client**. Browser sandboxing prevents it from spawning PowerShell or driving the game window.
-- The ASP.NET Core process is the **server**. It serves the frontend and API, and is the only part that launches the PowerShell UI-Automation helper.
+- The Shipyard window (Photino.NET, the OS WebView2 control) **is** the client and the only window. It talks to the in-process ASP.NET Core server over loopback TCP — same exe, same process.
+- The ASP.NET Core server serves the frontend and API, and is the only part that launches the PowerShell UI-Automation helper.
 - The helper is embedded in `Rtw3.Server/Reflection/ReflectScript.cs`; `ProcessStartInfo` launches it with hidden-window flags. There is no standalone `.ps1` file to maintain.
-- HTTP uses `127.0.0.1:<port>`. A `file://` page cannot perform live reflection; JSON export alone can still be used manually.
-- `Rtw3.Launcher` starts the Release server, forwards its console output, waits for the printed listening URL, and opens it with `brave.exe --new-tab`.
+- HTTP uses `127.0.0.1:<port>`. Live reflection needs the running server; closing the window stops it with the app.
 
-## PWA
+## PWA (retired)
 
-`public/manifest.webmanifest`, `public/sw.js`, and PNG icons provide an installable app shell. The service worker caches only static shell files; **`/api/*` requests are never cached**, because live reflection needs the running server.
-
-Port `0` is ideal for the normal terminal workflow. An installed PWA has an origin that includes its port, so use `RTW3_URL` with a fixed loopback port if you want the installed app to reopen at the same address after a restart.
-
-**Verified PWA audit:** Lighthouse 11.7.1 in real Brave, desktop preset, PWA category = **100%**; installable manifest and service worker pass. The mobile-only `content-width` check is not applicable in the desktop preset.
+The installable shell is gone — no manifest, no service worker, no browser tab. The icons under `public/icons/` stay: they are the app icon (`shipyard.ico`, built from `icon-192.png`) for both the executable and the window title bar.
 
 ## Quantiser (bounds from the executable's own form, v1.00.78)
 
@@ -118,16 +94,15 @@ RTW3 stores no AA calibre — only two counters, `LAA` (light) and `MAA` (medium
 ## Files
 
 ```
-Rtw3.Server/                 ASP.NET Core server and ported core logic
-Rtw3.Server/Core/            quantiser, resolver, AA compiler, TDF editor
-Rtw3.Server/Reflection/      embedded PowerShell helper + ProcessStartInfo wrapper
-Rtw3.Server.Tests/           C# self-tests
-Rtw3.Launcher/               one-click launcher that starts the server and opens Brave
-public/                      HTML/CSS/JS, manifest, service worker and icons
-research/                    local-only notes and extracted resources (gitignored)
-out/                         local logs, reports and generated designs (gitignored)
-dist/                        local launcher publish output (gitignored)
-RTW3 Shipyard.exe            local prebuilt launcher (gitignored)
+Rtw3.Shipyard/              Photino.NET host: fused window + server entry point
+Rtw3.Server/                ASP.NET Core server and core logic (library)
+Rtw3.Server/Core/           quantiser, resolver, AA compiler, TDF editor
+Rtw3.Server/Reflection/     embedded PowerShell helper + ProcessStartInfo wrapper
+Rtw3.Server.Tests/          C# self-tests
+public/                     HTML/CSS/JS frontend served by the server; icons kept
+research/                   local-only notes and extracted resources (gitignored)
+out/                        local logs, reports and generated designs (gitignored)
+dist/                       local publish output (gitignored)
 ```
 
 ## Local-only material
@@ -141,8 +116,6 @@ This project is licensed under **AGPL-3.0-only**. See [LICENSE](LICENSE) for the
 ## Verification status
 
 - **C# self-tests:** 14/14 checks pass from the nested game-folder layout.
-- **HTTP smoke tests:** metadata, 1,230 base designs, base loading, compile/save, and PWA assets pass.
-- **Port 0:** the actual bound loopback URL is printed; simultaneous instances can use different ephemeral ports.
-- **Game-open reflection:** the C# wrapper applied a temporary design with 17/17 readback fields matching, then restored the original values exactly.
-- **Launcher:** `RTW3 Shipyard.exe --check` starts the server, prints its URL, and exits cleanly; a normal launch opened the UI as a new active Brave tab and stopped its server on `q`.
-- **PWA:** Lighthouse 11.7.1 with real Brave, desktop preset, PWA category = **100%**; installable manifest and service worker pass, with no failed audits.
+- **Fused smoke:** single-file bundle starts server + Photino window in one process; `/api/meta` answers and `/` serves the frontend over loopback; closing the window stops the server.
+- **Report mode:** `--report` prints to the attached console and exits cleanly.
+- **Game-open reflection:** endpoints unchanged from the previous architecture; re-verify with the game open before relying on readback numbers.
