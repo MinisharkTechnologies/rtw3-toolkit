@@ -1,0 +1,9 @@
+<Project>
+  <PropertyGroup>
+    <!-- Single source of truth for the app version shown in the UI and compared by Check for Updates. -->
+    <Version>0.3.0</Version>
+    <Product>RTW3 Shipyard</Product>
+    <Company>Minishark Technologies</Company>
+    <RepositoryUrl>https://github.com/MinisharkTechnologies/rtw3-toolkit</RepositoryUrl>
+  </PropertyGroup>
+</Project>

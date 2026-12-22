@@ -216,3 +216,32 @@ code { font-family: var(--mono); font-size: 11.5px; color: var(--gold); backgrou
 .verify-table td:nth-child(4), .verify-table th:nth-child(4) { text-align: center; }
 .verify-table tr.mismatch td { color: var(--err); }
 .resolved-table tr.mismatch td:nth-child(4) { color: var(--err); }
+
+/* --- topbar actions and update dialog ---------------------------------- */
+.topbar-actions { display: flex; align-items: center; justify-content: flex-end; gap: 12px; flex-wrap: wrap; }
+.topbar-actions .btn { white-space: nowrap; }
+
+.update-dialog {
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  border: 1px solid var(--line2);
+  border-radius: 14px;
+  padding: 18px 20px 14px;
+  background: linear-gradient(180deg, rgba(33, 29, 61, 0.98), rgba(22, 19, 41, 0.98));
+  color: var(--text);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+.update-dialog::backdrop { background: rgba(8, 6, 18, 0.66); backdrop-filter: blur(3px); }
+.update-dialog h2 { margin: 0 0 10px; font-size: 15px; font-weight: 600; letter-spacing: 0.03em; text-transform: uppercase; color: var(--accent); }
+.update-message { margin: 0 0 6px; font-size: 14px; }
+.update-detail { margin: 0 0 10px; color: var(--muted); font-size: 12px; white-space: pre-line; }
+.update-notes, .update-tech { margin-top: 8px; }
+.update-notes pre, .update-tech pre { max-height: 200px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.update-tech pre { max-height: 140px; }
+.update-actions { justify-content: flex-end; margin: 14px 0 0; }
+.update-actions .btn { min-width: 96px; text-align: center; }
+.update-credit { margin: 12px 0 0; }
+
+.about-dialog .about-desc { margin: 0 0 10px; font-size: 13px; }
+.about-credits { margin-top: 10px; }
+.about-credits p { margin: 6px 0 0; }

@@ -39,10 +39,16 @@ public class ResolveInput
     [JsonPropertyName("aaOverride")] public AaOverride? AaOverride { get; set; }
 }
 
-public class CompileInput : ResolveInput
+/// <summary>Wire shape accepted by /api/compile and /api/save: only the base design file name.</summary>
+public class CompileRequest : ResolveInput
 {
     [JsonPropertyName("baseFile")] public string BaseFile { get; set; } = "";
-    [JsonPropertyName("baseText")] public string BaseText { get; set; } = "";
+}
+
+/// <summary>Internal compile input; BaseText is filled from the game data folder and never travels over HTTP.</summary>
+public class CompileInput : CompileRequest
+{
+    [JsonIgnore] public string BaseText { get; set; } = "";
 }
 
 public sealed record CountDefaults(double? SecondaryCount = null, double? TertiaryCount = null);

@@ -26,12 +26,20 @@ internal static class Program
         Console.WriteLine("RTW3 Shipyard UI at " + url);
         try
         {
+            // The window is a fixed loopback UI: no devtools, no context menu, no browser permissions,
+            // no file-system access, no script clipboard access and no notifications.
             var window = new PhotinoWindow()
                 .SetTitle("RTW3 Shipyard")
                 .SetLogVerbosity(0)
                 .SetUseOsDefaultSize(false)
                 .SetSize(1280, 900)
                 .Center()
+                .SetDevToolsEnabled(false)
+                .SetContextMenuEnabled(false)
+                .SetGrantBrowserPermissions(false)
+                .SetFileSystemAccessEnabled(false)
+                .SetJavascriptClipboardAccessEnabled(false)
+                .SetNotificationsEnabled(false)
                 .Load(url + "/");
             try
             {

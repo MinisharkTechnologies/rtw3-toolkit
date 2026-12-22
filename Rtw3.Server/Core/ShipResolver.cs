@@ -20,6 +20,11 @@ public static class ShipResolver
         var errors = new List<string>();
         var warnings = new List<string>();
         var logs = new List<QuantLogEntry>();
+        string className = input.ClassName?.Trim() ?? "";
+        if (className.Length > Schema.MaxClassNameLength)
+            errors.Add($"Class name: at most {Schema.MaxClassNameLength} characters (got {className.Length}).");
+        if (className.Any(char.IsControl))
+            errors.Add("Class name: control characters (line breaks, tabs and the like) are not allowed.");
         QuantResult? speedOut = null;
         if (!input.Speed.HasValue)
         {

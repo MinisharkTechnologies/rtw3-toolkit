@@ -11,5 +11,11 @@
   </PropertyGroup>
   <ItemGroup>
     <Content Include="..\public\**" Link="public\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The HTTP frontend is served from these embedded resources: no request value ever touches a file path. -->
+    <EmbeddedResource Include="..\public\index.html" LogicalName="Rtw3.Server.public.index.html" />
+    <EmbeddedResource Include="..\public\app.js" LogicalName="Rtw3.Server.public.app.js" />
+    <EmbeddedResource Include="..\public\style.css" LogicalName="Rtw3.Server.public.style.css" />
+    <EmbeddedResource Include="..\public\icons\icon-192.png" LogicalName="Rtw3.Server.public.icons.icon-192.png" />
+    <EmbeddedResource Include="..\public\icons\icon-512.png" LogicalName="Rtw3.Server.public.icons.icon-512.png" />
   </ItemGroup>
 </Project>

@@ -9,6 +9,7 @@ public sealed record AaBounds(int MinMm, int MaxMm, int LightMaxMm, int MaxBarre
 public static class Schema
 {
     public const double ArmourStepIn = 0.5;
+    public const int MaxClassNameLength = 1024;
     public static readonly Bounds SpeedBounds = new(0, 40, 1, 1);
     public static readonly IReadOnlyList<ArmourSlotDef> ArmourSlots = new[]
     {

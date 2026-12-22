@@ -35,6 +35,20 @@ const els = {
   messages: $("messages"),
   resolved: $("resolved"),
   jsonPreview: $("jsonPreview"),
+  aboutBtn: $("aboutBtn"),
+  aboutDialog: $("aboutDialog"),
+  aboutVersion: $("aboutVersion"),
+  aboutClose: $("aboutClose"),
+  updateBtn: $("updateBtn"),
+  updateDialog: $("updateDialog"),
+  updateTitle: $("updateTitle"),
+  updateMessage: $("updateMessage"),
+  updateDetail: $("updateDetail"),
+  updateNotesBox: $("updateNotesBox"),
+  updateNotes: $("updateNotes"),
+  updateTechBox: $("updateTechBox"),
+  updateTech: $("updateTech"),
+  updateActions: $("updateActions"),
 };
 
 // ---------- dynamic form fields ----------------------------------------
@@ -58,20 +72,20 @@ function makeField(id, label, sub, min, max, step, outId) {
 
 function buildFields() {
   const m = state.meta;
-  els.speedField.innerHTML = "";
+  els.speedField.replaceChildren();
   els.speedField.append(makeField("speed", "Speed", `kn · ${m.speed.min}–${m.speed.max} · ${m.speed.decimals} decimal max`, m.speed.min, m.speed.max, 0.1, "out-speed"));
 
-  els.gunCalibreFields.innerHTML = "";
+  els.gunCalibreFields.replaceChildren();
   for (const def of m.gunCalibres) {
     els.gunCalibreFields.append(makeField("gun-" + def.key, def.label, `in · ${def.min}–${def.max} · ${def.decimals} decimal max`, def.min, def.max, 0.1, "out-gun-" + def.key));
   }
 
-  els.gunCountFields.innerHTML = "";
+  els.gunCountFields.replaceChildren();
   for (const [key, def] of Object.entries(m.gunCounts)) {
     els.gunCountFields.append(makeField("guncount-" + key, def.label, `whole guns · ${def.min}–${def.max}`, def.min, def.max, 1, "out-guncount-" + key));
   }
 
-  els.armorGrid.innerHTML = "";
+  els.armorGrid.replaceChildren();
   for (const slot of m.armourSlots) {
     els.armorGrid.append(makeField("armor-" + slot.key, slot.label, `in · 0–${slot.max} · 2 decimals max`, 0, slot.max, 0.01, "out-armor-" + slot.key));
   }
@@ -136,7 +150,7 @@ function setLiveStatus(kind, text) {
 }
 
 function renderDesignerMeta(values, title, aaAvailable) {
-  els.designerMeta.innerHTML = "";
+  els.designerMeta.replaceChildren();
   if (!values) {
     const p = document.createElement("p"); p.className = "tiny-note";
     p.textContent = "RTW3 not detected. Start the game, open Ship design (Guns tab visible), then press Read from designer.";
@@ -198,7 +212,7 @@ async function readLive(fill) {
 // ---------- AA battery editor ------------------------------------------
 
 function renderAa() {
-  els.aaRows.innerHTML = "";
+  els.aaRows.replaceChildren();
   if (state.aa.length === 0) {
     const p = document.createElement("p"); p.className = "empty";
     p.textContent = "No AA calibres declared. With the checkbox below ticked the designer keeps its current LAA/MAA; otherwise they become 0.";
@@ -309,12 +323,16 @@ function updateAaHints() {
   const keep = state.aa.length === 0 && els.preserveAa.checked && !!state.designerAa;
   const shownLight = keep ? state.designerAa.light : light;
   const shownMedium = keep ? state.designerAa.medium : medium;
-  let html = `<div class="aa-totals"><span class="tag light">LAA ${shownLight}</span><span class="tag medium">MAA ${shownMedium}</span>`;
-  if (keep) html += `<span class="hint">kept from the designer</span>`;
-  html += `</div>`;
-  if (light > m.maxBarrels || medium > m.maxBarrels) html += `<div class="msg error">A band exceeds the ${m.maxBarrels}-barrel spinner limit.</div>`;
-  if (dupes.size) html += `<div class="msg error">Duplicate calibre: ${[...dupes].join(", ")} mm — keep one row per calibre.</div>`;
-  els.aaSummary.innerHTML = html;
+  // Built with textContent only: server-provided values never become markup.
+  const totals = document.createElement("div"); totals.className = "aa-totals";
+  const lightTag = document.createElement("span"); lightTag.className = "tag light"; lightTag.textContent = `LAA ${shownLight}`;
+  const mediumTag = document.createElement("span"); mediumTag.className = "tag medium"; mediumTag.textContent = `MAA ${shownMedium}`;
+  totals.append(lightTag, mediumTag);
+  if (keep) { const hint = document.createElement("span"); hint.className = "hint"; hint.textContent = "kept from the designer"; totals.append(hint); }
+  els.aaSummary.replaceChildren(totals);
+  const addSummaryError = (text) => { const d = document.createElement("div"); d.className = "msg error"; d.textContent = text; els.aaSummary.append(d); };
+  if (light > m.maxBarrels || medium > m.maxBarrels) addSummaryError(`A band exceeds the ${m.maxBarrels}-barrel spinner limit.`);
+  if (dupes.size) addSummaryError(`Duplicate calibre: ${[...dupes].join(", ")} mm — keep one row per calibre.`);
 }
 
 // ---------- compile / reflect -------------------------------------------
@@ -430,7 +448,7 @@ function fmtValue(n) { return String(Math.round(n * 100) / 100); }
 function fmtDelta(d) { const r = Math.round(d * 100) / 100; return (r > 0 ? "+" : "") + r; }
 
 function showMessages(errors, warnings, notices) {
-  els.messages.innerHTML = "";
+  els.messages.replaceChildren();
   for (const e of errors || []) {
     const d = document.createElement("div"); d.className = "msg error"; d.textContent = e; els.messages.append(d);
   }
@@ -443,7 +461,7 @@ function showMessages(errors, warnings, notices) {
 }
 
 function renderResolved(logs) {
-  els.resolved.innerHTML = "";
+  els.resolved.replaceChildren();
   if (!logs || logs.length === 0) return;
   const table = document.createElement("table"); table.className = "resolved-table";
   const head = document.createElement("tr");
@@ -538,10 +556,192 @@ function downloadJson() {
   setTimeout(() => URL.revokeObjectURL(a.href), 1500);
 }
 
+// ---------- check for updates ---------------------------------------------
+// Flow and messages adapted from DeepSeek Harness (MIT License, Copyright (c) 2026 DeepSeek):
+// check the release feed, compare versions, confirm, download, then hand off to the installer.
+
+const updateState = { seq: 0, dismissed: false };
+
+function setUpdateView(view) {
+  els.updateTitle.textContent = view.title || "Check for Updates";
+  els.updateMessage.textContent = view.message || "";
+  els.updateDetail.textContent = view.detail || "";
+  els.updateDetail.hidden = !view.detail;
+  els.updateNotes.textContent = view.notes || "";
+  els.updateNotesBox.hidden = !view.notes;
+  els.updateNotesBox.open = false;
+  els.updateTech.textContent = view.technical || "";
+  els.updateTechBox.hidden = !view.technical;
+  els.updateTechBox.open = false;
+  els.updateActions.replaceChildren();
+  for (const action of view.actions || []) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "btn" + (action.primary ? " primary" : "");
+    button.textContent = action.label;
+    button.disabled = !!action.disabled;
+    button.addEventListener("click", () => action.onClick());
+    els.updateActions.append(button);
+  }
+}
+
+function showUpdateView(view) {
+  updateState.dismissed = false;
+  setUpdateView(view);
+  if (!els.updateDialog.open) els.updateDialog.showModal();
+}
+
+function closeUpdateDialog() {
+  updateState.dismissed = true;
+  if (els.updateDialog.open) els.updateDialog.close();
+}
+
+function showUpdateError(title, res, retry) {
+  setUpdateView({
+    title,
+    message: (res && res.error) || "Could not check for updates. Please try again later.",
+    detail: res && res.currentVersion ? `Current version: ${res.currentVersion}` : "",
+    technical: res && res.detail ? String(res.detail) : "",
+    actions: [
+      { label: "Retry update", primary: true, onClick: retry },
+      { label: "Close", onClick: closeUpdateDialog },
+    ],
+  });
+}
+
+function showAbout() {
+  const version = state.meta && state.meta.version ? state.meta.version : "unknown";
+  els.aboutVersion.textContent = "Version " + version;
+  if (!els.aboutDialog.open) els.aboutDialog.showModal();
+}
+
+async function checkForUpdates() {
+  const seq = ++updateState.seq;
+  showUpdateView({
+    title: "Check for Updates",
+    message: "Checking for updates…",
+    actions: [{ label: "Later", onClick: closeUpdateDialog }],
+  });
+  let res;
+  try {
+    res = await fetch("/api/update/check", { cache: "no-store" }).then((r) => r.json());
+  } catch (err) {
+    res = { ok: false, error: "Could not check for updates. Check your connection and try again.", detail: String(err) };
+  }
+  if (seq !== updateState.seq || updateState.dismissed) return;
+  if (!res || !res.ok) { showUpdateError("Update Check Failed", res, checkForUpdates); return; }
+  if (!res.updateAvailable) {
+    setUpdateView({
+      title: "Check for Updates",
+      message: "You're up to date!",
+      detail: `Current version: ${res.currentVersion}`,
+      actions: [{ label: "OK", primary: true, onClick: closeUpdateDialog }],
+    });
+    return;
+  }
+  setUpdateView({
+    title: "Check for Updates",
+    message: `New version available: ${res.latestVersion}`,
+    detail: `Current version: ${res.currentVersion}. Once the download is complete, you can install the update and restart the app.`,
+    notes: res.releaseNotes || "",
+    actions: [
+      { label: "Download update", primary: true, onClick: () => downloadUpdate() },
+      { label: "Later", onClick: closeUpdateDialog },
+    ],
+  });
+}
+
+async function downloadUpdate() {
+  const seq = ++updateState.seq;
+  setUpdateView({
+    title: "Check for Updates",
+    message: "Downloading update…",
+    detail: "The update is downloading in the background. You can continue using the app.",
+  });
+  let result = null;
+  try {
+    const response = await fetch("/api/update/download", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+    });
+    if (!response.ok || !response.body) throw new Error(`The server answered HTTP ${response.status}.`);
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let newline;
+      while ((newline = buffer.indexOf("\n")) >= 0) {
+        const line = buffer.slice(0, newline).trim();
+        buffer = buffer.slice(newline + 1);
+        if (!line) continue;
+        const msg = JSON.parse(line);
+        if (typeof msg.ok === "boolean") { result = msg; continue; }
+        if (seq !== updateState.seq || updateState.dismissed) continue;
+        if (msg.phase === "downloading" && msg.total > 0) {
+          const percent = Math.min(100, Math.floor((msg.received / msg.total) * 100));
+          els.updateMessage.textContent = `Downloading ${percent}%…`;
+        } else if (msg.phase === "verifying") {
+          els.updateMessage.textContent = "Verifying update files…";
+        }
+      }
+    }
+  } catch (err) {
+    result = { ok: false, error: "Could not download the update. Check your connection and try again.", detail: String(err) };
+  }
+  if (seq !== updateState.seq || updateState.dismissed) return;
+  if (!result) result = { ok: false, error: "Could not download the update. Please try again.", detail: "The server closed the download stream without a result." };
+  if (!result.ok) { showUpdateError("Update Failed", result, downloadUpdate); return; }
+  setUpdateView({
+    title: "Check for Updates",
+    message: `Version ${result.version} is ready to install`,
+    detail: "The installer will open. Follow its prompts; close RTW3 Shipyard when the installer asks so the new version can replace it.",
+    technical: `Installer: ${result.savedTo}\nSHA-256: ${result.sha256}`,
+    actions: [
+      { label: "Run installer", primary: true, onClick: () => runInstaller(result) },
+      { label: "Later", onClick: closeUpdateDialog },
+    ],
+  });
+}
+
+async function runInstaller(download) {
+  const seq = ++updateState.seq;
+  setUpdateView({
+    title: "Check for Updates",
+    message: "Preparing to start the installer…",
+    detail: "The installer may ask you to close RTW3 Shipyard.",
+  });
+  let res;
+  try {
+    res = await fetch("/api/update/install", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ version: download.version }),
+    }).then((r) => r.json());
+  } catch (err) {
+    res = { ok: false, error: "Could not start the installer.", detail: String(err) };
+  }
+  if (seq !== updateState.seq || updateState.dismissed) return;
+  if (!res || !res.ok) { showUpdateError("Update Failed", res, () => runInstaller(download)); return; }
+  setUpdateView({
+    title: "Check for Updates",
+    message: "The installer has been opened.",
+    detail: "Follow the installer's prompts. RTW3 Shipyard may close while the update is applied.",
+    actions: [{ label: "OK", primary: true, onClick: closeUpdateDialog }],
+  });
+}
+
 // ---------- wiring ------------------------------------------------------
 
 function wire() {
   els.readBtn.addEventListener("click", () => readLive(true));
+  els.aboutBtn.addEventListener("click", showAbout);
+  els.aboutClose.addEventListener("click", () => els.aboutDialog.close());
+  els.updateBtn.addEventListener("click", checkForUpdates);
+  els.updateDialog.addEventListener("cancel", () => { updateState.dismissed = true; });
   els.mode.addEventListener("change", () => previewNow());
   els.className.addEventListener("input", () => schedulePreview());
   els.preserveAa.addEventListener("change", () => { updateAaHints(); schedulePreview(); });
@@ -559,6 +759,7 @@ function wire() {
 async function init() {
   try {
     state.meta = await fetch("/api/meta").then((r) => r.json());
+    if (state.meta.version) els.updateBtn.title = `Current version: ${state.meta.version} — check GitHub for a newer release`;
     buildFields();
     wire();
     applyValues(defaultValues());

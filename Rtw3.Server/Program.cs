@@ -1,28 +1,36 @@
+using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.Net.Http.Headers;
 using Rtw3.Server.Core;
 using Rtw3.Server.Reflection;
+using Rtw3.Server.Updates;
 namespace Rtw3.Server;
 
 public static class Program
 {
+    private const int MaxRequestBodyBytes = 1024 * 1024;
+    private const string ContentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
     private static readonly SemaphoreSlim ReflectionLock = new(1, 1);
     private static readonly SemaphoreSlim BaseLock = new(1, 1);
     private static readonly PowerShellReflectionRunner ReflectionRunner = new();
+    private const string DefaultListenUrl = "http://127.0.0.1:0";
+    private static readonly HashSet<string> ExtraAllowedHosts = new(StringComparer.OrdinalIgnoreCase);
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         PropertyNameCaseInsensitive = true,
-        NumberHandling = JsonNumberHandling.AllowReadingFromString
+        NumberHandling = JsonNumberHandling.AllowReadingFromString,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
     };
     private static string repoRoot = "";
-    private static string publicDir = "";
     private static string outDir = "";
     private static string idsDir = "";
     private static List<BaseInfo>? baseCache;
+    private static UpdateService updateService = CreateDefaultUpdateService();
     private sealed record BaseInfo(string File, string Type, string Name, int Tons, int Year, int Speed);
 
     public static async Task Main(string[] args)
@@ -44,11 +52,16 @@ public static class Program
         System.Globalization.CultureInfo.DefaultThreadCurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
         System.Globalization.CultureInfo.DefaultThreadCurrentUICulture = System.Globalization.CultureInfo.InvariantCulture;
         repoRoot = FindRepoRoot();
-        publicDir = Path.Combine(repoRoot, "public");
         outDir = Path.Combine(repoRoot, "out");
         string gameDir = ResolveGameDir(repoRoot);
         idsDir = Path.Combine(gameDir, "Data", "IDes");
     }
+
+    private static UpdateService CreateDefaultUpdateService() => new(
+        UpdateService.CreateHttpClient(),
+        UpdateService.DefaultFeedUrl,
+        AppInfo.Version,
+        UpdateService.DefaultDownloadDirectory);
 
     public static bool TryReport(string[] args)
     {
@@ -57,39 +70,79 @@ public static class Program
         return false;
     }
 
-    public static WebApplication BuildApp(string[] args)
+    public static WebApplication BuildApp(string[] args, UpdateService? updates = null)
     {
         Prepare();
+        updateService = updates ?? CreateDefaultUpdateService();
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = args, ContentRootPath = repoRoot });
         builder.Logging.ClearProviders();
-        string listenUrl = Environment.GetEnvironmentVariable("RTW3_URL") ?? "http://127.0.0.1:0";
+        string listenUrl = ResolveListenUrl();
+        ConfigureAllowedHosts(listenUrl);
         builder.WebHost.UseUrls(listenUrl);
+        builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = MaxRequestBodyBytes);
         builder.Services.ConfigureHttpJsonOptions(options =>
         {
             options.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
             options.SerializerOptions.PropertyNameCaseInsensitive = true;
             options.SerializerOptions.NumberHandling = JsonNumberHandling.AllowReadingFromString;
+            options.SerializerOptions.UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow;
         });
         var app = builder.Build();
         app.Use(async (context, next) =>
         {
             context.Response.Headers.CacheControl = "no-store";
+            context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+            context.Response.Headers["X-Frame-Options"] = "DENY";
+            context.Response.Headers["Referrer-Policy"] = "no-referrer";
+            context.Response.Headers["Content-Security-Policy"] = ContentSecurityPolicy;
+            context.Response.Headers["Cross-Origin-Resource-Policy"] = "same-origin";
+            if (!IsAllowedHost(context.Request.Host))
+            {
+                await Reject(context, StatusCodes.Status403Forbidden, "Host not allowed.");
+                return;
+            }
+            string fetchSite = context.Request.Headers["Sec-Fetch-Site"].ToString();
+            if (fetchSite.Length > 0 && fetchSite != "same-origin" && fetchSite != "none")
+            {
+                await Reject(context, StatusCodes.Status403Forbidden, "Cross-site requests are not allowed.");
+                return;
+            }
+            string origin = context.Request.Headers.Origin.ToString();
+            if (origin.Length > 0 && !IsSameOrigin(origin, context.Request))
+            {
+                await Reject(context, StatusCodes.Status403Forbidden, "Origin not allowed.");
+                return;
+            }
+            if (HttpMethods.IsPost(context.Request.Method) && !IsJsonContentType(context.Request.ContentType))
+            {
+                await Reject(context, StatusCodes.Status415UnsupportedMediaType, "Content-Type must be application/json.");
+                return;
+            }
             try { await next(); }
+            catch (JsonException ex)
+            {
+                if (context.Response.HasStarted) throw;
+                await Reject(context, StatusCodes.Status400BadRequest, "Invalid JSON body: " + ex.Message);
+            }
+            catch (BadHttpRequestException ex)
+            {
+                if (context.Response.HasStarted) throw;
+                await Reject(context, ex.StatusCode, ex.Message);
+            }
             catch (Exception ex)
             {
                 if (context.Response.HasStarted) throw;
-                context.Response.StatusCode = StatusCodes.Status500InternalServerError;
-                await context.Response.WriteAsJsonAsync(new { ok = false, error = ex.Message });
+                await Reject(context, StatusCodes.Status500InternalServerError, ex.Message);
             }
         });
         RegisterEndpoints(app);
         return app;
     }
 
-    public static async Task<WebApplication> StartHostedAsync(string[] args)
+    public static async Task<WebApplication> StartHostedAsync(string[] args, UpdateService? updates = null)
     {
         Prepare();
-        var app = BuildApp(args);
+        var app = BuildApp(args, updates);
         await app.StartAsync();
         return app;
     }
@@ -99,6 +152,73 @@ public static class Program
         var server = app.Services.GetRequiredService<IServer>();
         var addresses = server.Features.Get<IServerAddressesFeature>()?.Addresses ?? app.Urls;
         return addresses.FirstOrDefault() ?? "";
+    }
+
+    private static async Task Reject(HttpContext context, int statusCode, string message)
+    {
+        context.Response.StatusCode = statusCode;
+        await context.Response.WriteAsJsonAsync(new { ok = false, error = message });
+    }
+
+    /// <summary>
+    /// Resolves the listen URL. RTW3_URL may change the loopback address or port, but it may not
+    /// bind the unauthenticated server to a non-loopback interface: wildcard and LAN values are
+    /// refused at startup (the same stance DeepSeek Harness takes for wildcard webserver hosts).
+    /// </summary>
+    private static string ResolveListenUrl()
+    {
+        string? configured = Environment.GetEnvironmentVariable("RTW3_URL");
+        if (string.IsNullOrWhiteSpace(configured)) return DefaultListenUrl;
+        foreach (string raw in configured.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (!Uri.TryCreate(raw, UriKind.Absolute, out Uri? uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+                throw new InvalidOperationException($"RTW3_URL contains a value that is not an absolute http(s) URL: '{raw}'.");
+            if (!IsLoopbackHost(uri.Host))
+                throw new InvalidOperationException($"RTW3_URL must bind to a loopback address (127.0.0.1, localhost or ::1). Refusing to listen on '{uri.Host}': RTW3 Shipyard has no authentication and must not be exposed to a network.");
+        }
+        return configured.Trim();
+    }
+
+    private static bool IsLoopbackHost(string host)
+    {
+        string name = host.Trim('[', ']');
+        if (name.Equals("localhost", StringComparison.OrdinalIgnoreCase)) return true;
+        return IPAddress.TryParse(name, out IPAddress? address) && IPAddress.IsLoopback(address);
+    }
+
+    private static void ConfigureAllowedHosts(string listenUrl)
+    {
+        ExtraAllowedHosts.Clear();
+        foreach (string raw in listenUrl.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (!Uri.TryCreate(raw, UriKind.Absolute, out Uri? uri)) continue;
+            string host = uri.Host.Trim('[', ']');
+            if (host.Length > 0) ExtraAllowedHosts.Add(host);
+        }
+    }
+
+    private static bool IsAllowedHost(HostString host)
+    {
+        if (!host.HasValue) return false;
+        string name = host.Host.Trim('[', ']');
+        return name.Equals("127.0.0.1", StringComparison.OrdinalIgnoreCase)
+            || name.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+            || name.Equals("::1", StringComparison.OrdinalIgnoreCase)
+            || ExtraAllowedHosts.Contains(name);
+    }
+
+    private static bool IsJsonContentType(string? contentType)
+    {
+        if (string.IsNullOrWhiteSpace(contentType)) return false;
+        if (!MediaTypeHeaderValue.TryParse(contentType, out MediaTypeHeaderValue? parsed)) return false;
+        return string.Equals(parsed.MediaType.Value, "application/json", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsSameOrigin(string origin, HttpRequest request)
+    {
+        if (!Uri.TryCreate(origin, UriKind.Absolute, out Uri? uri)) return false;
+        if (!string.Equals(uri.Scheme, request.Scheme, StringComparison.OrdinalIgnoreCase)) return false;
+        return string.Equals(uri.Authority, request.Host.Value, StringComparison.OrdinalIgnoreCase);
     }
 
     private static void RunReport(string[] requested)
@@ -138,7 +258,6 @@ public static class Program
         }
         return Path.GetFullPath(parent is not null ? Path.Combine(parent, "Rule The Waves III") : toolkitRoot);
     }
-
     private static string FindRepoRoot()
     {
         foreach (string start in new[] { Directory.GetCurrentDirectory(), AppContext.BaseDirectory })
@@ -153,24 +272,19 @@ public static class Program
         return Directory.GetCurrentDirectory();
     }
 
-    private static IResult Static(string relative, string contentType)
-    {
-        string path = Path.Combine(publicDir, relative);
-        return File.Exists(path) ? Results.File(path, contentType) : Results.NotFound();
-    }
-
     private static void RegisterEndpoints(WebApplication app)
     {
-        app.MapGet("/", () => Static("index.html", "text/html; charset=utf-8"));
-        app.MapGet("/index.html", () => Static("index.html", "text/html; charset=utf-8"));
-        app.MapGet("/app.js", () => Static("app.js", "text/javascript; charset=utf-8"));
-        app.MapGet("/style.css", () => Static("style.css", "text/css; charset=utf-8"));
-        app.MapGet("/icons/icon-192.png", () => Static(Path.Combine("icons", "icon-192.png"), "image/png"));
-        app.MapGet("/icons/icon-512.png", () => Static(Path.Combine("icons", "icon-512.png"), "image/png"));
+        app.MapGet("/", () => StaticAssets.Get("index.html"));
+        app.MapGet("/index.html", () => StaticAssets.Get("index.html"));
+        app.MapGet("/app.js", () => StaticAssets.Get("app.js"));
+        app.MapGet("/style.css", () => StaticAssets.Get("style.css"));
+        app.MapGet("/icons/icon-192.png", () => StaticAssets.Get("icons/icon-192.png"));
+        app.MapGet("/icons/icon-512.png", () => StaticAssets.Get("icons/icon-512.png"));
         app.MapGet("/favicon.ico", () => Results.NoContent());
         app.MapGet("/api/meta", () => Results.Json(new Dictionary<string, object?>
         {
             ["ok"] = true,
+            ["version"] = AppInfo.Version,
             ["armourSlots"] = Schema.ArmourSlots,
             ["armourStep"] = Schema.ArmourStepIn,
             ["speed"] = Schema.SpeedBounds,
@@ -185,10 +299,30 @@ public static class Program
         });
         app.MapGet("/api/base", (string? file) => BaseResult(file));
         app.MapGet("/api/live/read", async () => Results.Json(await WithReflectionLock(() => ReflectionRunner.ReadDesignerAsync())));
+        app.MapGet("/api/update/check", async () => Results.Json(await updateService.CheckAsync()));
+        app.MapPost("/api/update/download", async (HttpContext context) =>
+        {
+            context.Response.ContentType = "application/x-ndjson; charset=utf-8";
+            var result = await updateService.DownloadAsync(async progress =>
+            {
+                string progressLine = JsonSerializer.Serialize(new { phase = progress.Phase, received = progress.Received, total = progress.Total }, JsonOptions) + "\n";
+                await context.Response.Body.WriteAsync(Encoding.UTF8.GetBytes(progressLine));
+                await context.Response.Body.FlushAsync();
+            });
+            string resultLine = JsonSerializer.Serialize(result, JsonOptions) + "\n";
+            await context.Response.Body.WriteAsync(Encoding.UTF8.GetBytes(resultLine));
+            await context.Response.Body.FlushAsync();
+        });
+        app.MapPost("/api/update/install", async (HttpRequest request) =>
+        {
+            var input = await ReadBody<UpdateInstallInput>(request);
+            if (input is null) return Results.Json(new UpdateInstallResult { Ok = false, Error = "Invalid JSON body." }, statusCode: StatusCodes.Status400BadRequest);
+            return Results.Json(updateService.Install(input.Version));
+        });
         app.MapPost("/api/resolve", async (HttpRequest request) =>
         {
             var input = await ReadBody<ResolveInput>(request);
-            if (input is null) return Results.Json(new { ok = false, error = "Invalid JSON body." });
+            if (input is null) return Results.Json(new { ok = false, error = "Invalid JSON body." }, statusCode: StatusCodes.Status400BadRequest);
             var resolved = ShipResolver.Resolve(input);
             string? json = resolved.Ok && resolved.Values is not null ? ShipResolver.BuildExportJson(resolved.Values, input.ClassName) : null;
             return Results.Json(ResolvePayload(resolved, json));
@@ -197,13 +331,13 @@ public static class Program
         app.MapPost("/api/compile", async (HttpRequest request) =>
         {
             var input = await ReadCompileInput(request);
-            if (input is null) return Results.Json(new { ok = false, errors = new[] { "Unknown base design." } });
+            if (input is null) return Results.Json(new { ok = false, errors = new[] { "Unknown base design." } }, statusCode: StatusCodes.Status400BadRequest);
             return Results.Json(DesignCompiler.Compile(input));
         });
         app.MapPost("/api/save", async (HttpRequest request) =>
         {
             var input = await ReadCompileInput(request);
-            if (input is null) return Results.Json(new { ok = false, errors = new[] { "Unknown base design." } });
+            if (input is null) return Results.Json(new { ok = false, errors = new[] { "Unknown base design." } }, statusCode: StatusCodes.Status400BadRequest);
             var result = DesignCompiler.Compile(input);
             if (result.Ok && result.Tdf is not null)
             {
@@ -217,7 +351,7 @@ public static class Program
 
     private static async Task<T?> ReadBody<T>(HttpRequest request) where T : class
     {
-        if (request.ContentLength > 1024 * 1024) throw new InvalidOperationException("Request body too large");
+        if (request.ContentLength > MaxRequestBodyBytes) throw new BadHttpRequestException("Request body too large.", StatusCodes.Status413PayloadTooLarge);
         return await JsonSerializer.DeserializeAsync<T>(request.Body, JsonOptions);
     }
 
@@ -240,7 +374,7 @@ public static class Program
 
     private static async Task<IResult> ReflectResult(ResolveInput? input)
     {
-        if (input is null) return Results.Json(new { ok = false, error = "Invalid JSON body." });
+        if (input is null) return Results.Json(new { ok = false, error = "Invalid JSON body." }, statusCode: StatusCodes.Status400BadRequest);
         var resolved = ShipResolver.Resolve(input);
         string? json = resolved.Ok && resolved.Values is not null ? ShipResolver.BuildExportJson(resolved.Values, input.ClassName) : null;
         if (!resolved.Ok || resolved.Values is null)
@@ -296,12 +430,22 @@ public static class Program
 
     private static async Task<CompileInput?> ReadCompileInput(HttpRequest request)
     {
-        var input = await ReadBody<CompileInput>(request);
-        if (input is null) return null;
-        var info = (await ListBases()).FirstOrDefault(baseInfo => baseInfo.File == input.BaseFile);
+        var wire = await ReadBody<CompileRequest>(request);
+        if (wire is null) return null;
+        var info = (await ListBases()).FirstOrDefault(baseInfo => baseInfo.File == wire.BaseFile);
         if (info is null) return null;
-        input.BaseText = await File.ReadAllTextAsync(Path.Combine(idsDir, info.File), Encoding.Latin1);
-        return input;
+        return new CompileInput
+        {
+            Mode = wire.Mode,
+            ClassName = wire.ClassName,
+            Speed = wire.Speed,
+            Armour = wire.Armour,
+            Guns = wire.Guns,
+            Aa = wire.Aa,
+            AaOverride = wire.AaOverride,
+            BaseFile = wire.BaseFile,
+            BaseText = await File.ReadAllTextAsync(Path.Combine(idsDir, info.File), Encoding.Latin1)
+        };
     }
 
     private static async Task<List<BaseInfo>> ListBases()
